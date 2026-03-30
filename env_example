@@ -1,0 +1,40 @@
+# ─── MongoDB — Cluster externo ───────────────────────────────────────────────
+# Aponte para o seu replica set. Exemplos:
+#
+#   3 nós com usuário admin:
+#   MONGO_URI=mongodb://admin:senha@host1:27017,host2:27017,host3:27017/?replicaSet=rs0&authSource=admin
+#
+#   Via DNS seedlist (SRV):
+#   MONGO_URI=mongodb+srv://admin:senha@cluster.exemplo.com/?authSource=admin
+#
+MONGO_URI=mongodb://admin:senha@host1:27017,host2:27017,host3:27017/?replicaSet=rs0&authSource=admin
+MONGO_DB=loadtest
+
+# ─── Usuário dedicado (opcional) ─────────────────────────────────────────────
+# Se definidos, o setup-db cria um usuário exclusivo para os testes
+# e você pode substituir as credenciais no MONGO_URI acima pelo novo usuário.
+# Deixe em branco para usar as credenciais do MONGO_URI diretamente.
+LOADTEST_USER=
+LOADTEST_PASS=
+
+# ─── Redis ───────────────────────────────────────────────────────────────────
+# Porta exposta no HOST para o Redis do loadtest.
+# Os apps (seeder/stress) comunicam via rede Docker interna — não usam esta porta.
+REDIS_HOST_PORT=6379
+
+# ─── Seeder ──────────────────────────────────────────────────────────────────
+TOTAL_DOCS=200000
+BATCH_SIZE=500
+CONCURRENCY=10
+
+# ─── Stress Tester ───────────────────────────────────────────────────────────
+READ_WORKERS=30
+WRITE_WORKERS=10
+UPDATE_WORKERS=5
+DURATION_SECONDS=300
+
+# Opções: local | majority | available
+READ_CONCERN=majority
+
+# Opções: majority | 1 | 2 | 3
+WRITE_CONCERN=majority

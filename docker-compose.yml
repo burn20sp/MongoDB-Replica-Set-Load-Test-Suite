@@ -1,0 +1,90 @@
+version: "3.9"
+
+# O cluster MongoDB é EXTERNO — não é gerenciado aqui.
+# Configure MONGO_URI no arquivo .env apontando para o seu replica set.
+# Os containers abaixo só precisam conseguir alcançar os hosts do cluster.
+
+networks:
+  loadtest-net:
+    driver: bridge
+
+volumes:
+  redis-data:
+
+services:
+  # ─── Inicializador do banco (banco, collections, índices) ──────────────────
+  # Roda uma única vez contra o cluster externo e encerra.
+  mongo-setup:
+    image: mongo:7.0
+    container_name: mongo-setup
+    networks: [loadtest-net]
+    volumes:
+      - ./mongo-init/setup-db.sh:/setup-db.sh:ro
+    entrypoint: ["/bin/bash", "/setup-db.sh"]
+    environment:
+      MONGO_URI: ${MONGO_URI}
+      MONGO_DB: ${MONGO_DB:-loadtest}
+    restart: "no"
+    profiles: ["setup"]
+
+  # ─── Redis (cache de métricas) ─────────────────────────────────────────────
+  # REDIS_HOST_PORT: porta exposta no host (mude se já houver Redis rodando).
+  # Internamente o container sempre escuta na 6379 — os apps usam rede Docker.
+  redis:
+    image: redis:7.2-alpine
+    container_name: redis-loadtest
+    restart: unless-stopped
+    networks: [loadtest-net]
+    ports:
+      - "${REDIS_HOST_PORT:-6380}:6379"
+    volumes:
+      - redis-data:/data
+    command: redis-server --save 60 1 --loglevel warning
+    healthcheck:
+      test: redis-cli ping
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  # ─── Seeder App ────────────────────────────────────────────────────────────
+  seeder:
+    build:
+      context: .
+      dockerfile: seeder/Dockerfile
+    container_name: seeder
+    networks: [loadtest-net]
+    depends_on:
+      redis: { condition: service_healthy }
+    environment:
+      MONGO_URI: ${MONGO_URI}
+      MONGO_DB: ${MONGO_DB:-loadtest}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      BATCH_SIZE: ${BATCH_SIZE:-500}
+      TOTAL_DOCS: ${TOTAL_DOCS:-100000}
+      CONCURRENCY: ${CONCURRENCY:-10}
+    restart: "no"
+    profiles: ["seeder"]
+
+  # ─── Stress App ───────────────────────────────────────────────────────────
+  stress:
+    build:
+      context: .
+      dockerfile: stress/Dockerfile
+    container_name: stress
+    networks: [loadtest-net]
+    depends_on:
+      redis: { condition: service_healthy }
+    environment:
+      MONGO_URI: ${MONGO_URI}
+      MONGO_DB: ${MONGO_DB:-loadtest}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      READ_WORKERS: ${READ_WORKERS:-30}
+      WRITE_WORKERS: ${WRITE_WORKERS:-10}
+      UPDATE_WORKERS: ${UPDATE_WORKERS:-5}
+      DURATION_SECONDS: ${DURATION_SECONDS:-300}
+      READ_CONCERN: ${READ_CONCERN:-majority}
+      WRITE_CONCERN: ${WRITE_CONCERN:-majority}
+    restart: "no"
+    profiles: ["stress"]
